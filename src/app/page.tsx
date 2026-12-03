@@ -1,9 +1,11 @@
 "use client";
 
-import { FormEvent, Suspense, useEffect, useState } from "react";
-import { signIn, useSession } from "next-auth/react";
+import { FormEvent, Suspense, useState } from "react";
+import Link from "next/link";
+import { signIn, signOut, useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Grain } from "@/components/zine/Grain";
+import { SiteHeader } from "@/components/zine/SiteHeader";
 import { isGitHubUsername, parseYearParam } from "@/lib/validate";
 
 function Landing() {
@@ -17,14 +19,8 @@ function Landing() {
   const [username, setUsername] = useState("");
   const [lookupError, setLookupError] = useState("");
 
-  useEffect(() => {
-    if (session?.username) {
-      router.replace(`/wrapped?year=${year}`);
-    }
-  }, [session, router, year]);
-
   function chooseYear(next: number) {
-    router.replace(`/?year=${next}`);
+    router.push(`/?year=${next}`);
   }
 
   function lookup(event: FormEvent) {
@@ -40,11 +36,10 @@ function Landing() {
   return (
     <main className="relative min-h-screen overflow-hidden">
       <Grain />
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-5xl flex-col justify-between px-5 py-8 sm:px-10">
-        <header className="flex items-center justify-between text-[11px] tracking-[0.2em] uppercase">
-          <span>Vol. {year}</span>
-          <span>Public GitHub record</span>
-        </header>
+      <SiteHeader>
+        <span>Vol. {year}</span>
+      </SiteHeader>
+      <div className="relative z-10 mx-auto flex min-h-[calc(100vh-3.5rem)] max-w-5xl flex-col justify-between px-5 py-8 sm:px-10">
 
         <div className="py-10">
           <p className="text-xs tracking-[0.22em] uppercase text-[var(--signal)]">Not a playlist</p>
@@ -69,9 +64,16 @@ function Landing() {
             ))}
           </div>
 
-          <div className="mt-8">
+          <div className="mt-8 flex flex-wrap gap-3">
             {status === "loading" ? (
               <p className="text-sm">Checking the session.</p>
+            ) : session ? (
+              <>
+                <Link href={`/wrapped?year=${year}`} className="stamp">Open your {year}</Link>
+                <button type="button" className="text-xs tracking-[0.14em] uppercase underline" onClick={() => signOut({ callbackUrl: "/" })}>
+                  Sign out
+                </button>
+              </>
             ) : (
               <button
                 type="button"

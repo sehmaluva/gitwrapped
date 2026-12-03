@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { signOut } from "next-auth/react";
+import { SiteHeader } from "@/components/zine/SiteHeader";
 import { sanitizeAuthErrorCode, type AuthErrorCode } from "@/lib/validate";
 
 const ERROR_MESSAGES: Record<AuthErrorCode, string> = {
@@ -25,44 +26,33 @@ function ErrorContent() {
   const message = knownCode ? ERROR_MESSAGES[knownCode] : "Something went wrong while signing in.";
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-gray-950 via-gray-900 to-gray-950 flex flex-col items-center justify-center p-6">
-      <div className="max-w-md w-full bg-gray-800/50 rounded-2xl p-8 text-center">
-        <div className="text-6xl mb-4">😕</div>
-        <h1 className="text-2xl font-bold text-white mb-4">Authentication Error</h1>
-        <p className="text-gray-400 mb-6">{message}</p>
-
-        {knownCode && (
-          <div className="bg-gray-900 rounded-lg p-3 mb-6">
-            <p className="text-xs text-gray-500">Error code:</p>
-            <code className="text-red-400 text-sm">{knownCode}</code>
-          </div>
-        )}
-
-        <div className="space-y-3">
-          <Link
-            href="/"
-            className="block w-full px-6 py-3 bg-gradient-to-r from-sky-500 to-emerald-600 hover:from-sky-600 hover:to-emerald-700 text-white rounded-lg font-semibold transition-colors"
-          >
-            Try Again
-          </Link>
-          <button
-            onClick={() => signOut({ callbackUrl: "/" })}
-            className="block w-full px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-semibold transition-colors"
-          >
-            Logout & Retry
+    <div className="min-h-screen">
+      <SiteHeader />
+      <main className="mx-auto max-w-md px-6 py-16">
+        <p className="text-xs tracking-[0.2em] uppercase text-[var(--signal)]">Sign-in</p>
+        <h1 className="display mt-3 text-5xl leading-[0.9]">That did not stick.</h1>
+        <p className="mt-4 text-sm leading-relaxed">{message}</p>
+        {knownCode ? (
+          <p className="mt-4 text-xs tracking-[0.14em] uppercase">Code {knownCode}</p>
+        ) : null}
+        <div className="mt-8 flex flex-col gap-3">
+          <Link href="/" className="stamp">Home</Link>
+          <button type="button" onClick={() => signOut({ callbackUrl: "/" })} className="text-left text-xs tracking-[0.14em] uppercase underline">
+            Sign out and try again
           </button>
         </div>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }
 
 export default function AuthErrorPage() {
   return (
     <Suspense fallback={
-      <main className="min-h-screen bg-gradient-to-b from-gray-950 via-gray-900 to-gray-950 flex items-center justify-center">
-        <div className="text-white">Loading...</div>
-      </main>
+      <div className="min-h-screen">
+        <SiteHeader />
+        <main className="px-6 py-16">Opening the note.</main>
+      </div>
     }>
       <ErrorContent />
     </Suspense>
