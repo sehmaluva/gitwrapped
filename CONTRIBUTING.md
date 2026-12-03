@@ -77,13 +77,13 @@ Feature suggestions are welcome! Please include:
    npm install
    ```
 
-3. Create a `.env` file with your credentials:
-   ```env
-   GITHUB_ID=your_github_oauth_app_id
-   GITHUB_SECRET=your_github_oauth_app_secret
-   NEXTAUTH_URL=http://localhost:3000
-   NEXTAUTH_SECRET=your_random_secret_key
+3. Copy the environment template and fill it in. Variable names, the OAuth callback URL, and the `read:user` scope are documented in [`.env.example`](.env.example) and the [README](README.md).
+
+   ```bash
+   cp .env.example .env.local
    ```
+
+   Generate `NEXTAUTH_SECRET` with `openssl rand -base64 32`. The app refuses to sign anyone in until that value is at least 32 characters. Do not request the `repo` scope on the OAuth app. The app only needs `read:user`.
 
 4. Start the development server:
    ```bash

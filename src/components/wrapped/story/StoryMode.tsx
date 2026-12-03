@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { safeFileSlug } from '@/lib/validate';
 import IntroSlide from './IntroSlide';
 import ContributionsSlide from './ContributionsSlide';
 import LanguagesSlide from './LanguagesSlide';
@@ -282,7 +283,7 @@ export default function StoryMode({ stats, onClose }: StoryModeProps) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `github-wrapped-${stats.username}-${new Date().getFullYear()}.webm`;
+        a.download = `github-wrapped-${safeFileSlug(stats.username)}-${new Date().getFullYear()}.webm`;
         a.click();
         URL.revokeObjectURL(url);
         setIsRecording(false);

@@ -1,36 +1,86 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GitWrapped
 
-## Getting Started
+Your GitHub year, on one page. Sign in, and GitWrapped reads your public contribution history and lays out the commits, pull requests, reviews, languages, streaks, and repositories that made up the year. You can scroll the recap or step through it as a story and share a snapshot.
 
-First, run the development server:
+It only asks GitHub for the `read:user` scope. That is enough for your public profile and for the public contribution data behind the page. It does not ask for repository access.
+
+## Features
+
+- GitHub sign-in, limited to your public profile
+- Totals for contributions, commits, pull requests, reviews, and issues
+- Languages you actually wrote, weighted by the repos you committed to
+- The repositories you spent the most time in
+- Contribution calendar, streaks, and your busiest day and month
+- A story you can click through
+- Share or download a picture of the recap
+- Links to Gitista and committers.top when your profile location maps to a country
+
+## Preview
+
+A screenshot of the wrapped page belongs here. Save a capture as `docs/preview.png` and drop it in below this note.
+
+`![GitWrapped preview](docs/preview.png)`
+
+## Tech stack
+
+- [Next.js 16](https://nextjs.org/) (App Router) and React 19
+- [next-auth](https://next-auth.js.org/) v4, GitHub provider
+- GitHub's GraphQL API via [`@octokit/graphql`](https://github.com/octokit/graphql.js)
+- Tailwind CSS 4
+- Recharts, Framer Motion, and modern-screenshot
+
+## Local setup
+
+Node.js 20 or newer.
+
+```bash
+git clone https://github.com/sehmaluva/gitwrapped.git
+cd gitwrapped
+npm install
+cp .env.example .env.local
+```
+
+Fill in `.env.local`. The variable names and comments live in [`.env.example`](.env.example).
+
+### GitHub OAuth app
+
+1. Create an OAuth app at [github.com/settings/developers](https://github.com/settings/developers).
+2. Homepage URL: `http://localhost:3000` while you're developing, or your real origin once you deploy.
+3. Authorization callback URL: `http://localhost:3000/api/auth/callback/github` (swap the origin when you deploy). It has to match `NEXTAUTH_URL`.
+4. This app requests one scope: `read:user`. Don't add `repo`, `public_repo`, or `user:email`. `repo` would hand the app your private repositories, and nothing here reads them.
+5. Put the client id in `GITHUB_ID` and a generated client secret in `GITHUB_SECRET`.
+6. Create a session secret and put it in `NEXTAUTH_SECRET`:
+
+   ```bash
+   openssl rand -base64 32
+   ```
+
+7. Set `NEXTAUTH_URL` to the same origin, with no trailing slash. Use `http://localhost:3000` locally and `https://…` in production.
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000), sign in, and you land on `/wrapped`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+On the GitHub OAuth app, turn on expiring user tokens if you see that option. Sessions here last 15 minutes. An expiring GitHub token means a stolen token dies on its own.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deployment
 
-## Learn More
+Set the same four variables from `.env.example` on the host. `NEXTAUTH_URL` is the public `https` origin. Add `https://your-domain/api/auth/callback/github` as a callback URL on the OAuth app. Leave `NEXTAUTH_DEBUG` unset.
 
-To learn more about Next.js, take a look at the following resources:
+Vercel doesn't need extra config. Anywhere else, `npm run build` and `npm start` are enough, as long as the process can reach `https://api.github.com`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+If this app used to request the `repo` scope, revoke the old user tokens from the OAuth app settings after you deploy. Those tokens could read and write private repositories, and older versions of this app put the access token in the browser session. Rotate `NEXTAUTH_SECRET` at the same time so old session cookies can't be decrypted. Everyone signs in again. That's the point.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Security
 
-## Deploy on Vercel
+Vulnerabilities should be reported in private. The process is in [SECURITY.md](SECURITY.md).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Contributing
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)

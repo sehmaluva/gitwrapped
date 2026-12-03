@@ -1,9 +1,12 @@
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { GitHubStatsError, getGitHubStats } from "@/lib/github";
+import type { ProcessedStats } from "@/lib/github-types";
+import { logSafeError } from "@/lib/log";
+import { getRequestAuth } from "@/lib/session";
 import { WrappedView } from "@/components/wrapped/WrappedView";
-import { getGitHubStats } from "@/lib/github";
-import { Metadata } from "next";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Your GitHub Wrapped 2025",
@@ -11,22 +14,27 @@ export const metadata: Metadata = {
 };
 
 export default async function WrappedPage() {
-  const session = await getServerSession(authOptions);
-
-  if (!session?.accessToken || !session?.username) {
+  const auth = await getRequestAuth();
+  if (!auth) {
     redirect("/");
   }
 
+  let stats: ProcessedStats;
   try {
-    const stats = await getGitHubStats(session.accessToken, session.username);
-
-    return (
-      <main className="min-h-screen bg-slate-950">
-        <WrappedView stats={stats} />
-      </main>
-    );
+    stats = await getGitHubStats(auth.accessToken, auth.username);
   } catch (error) {
-    console.error("Failed to load stats:", error);
-    redirect("/auth/error?error=FetchError");
+    logSafeError("wrapped", error);
+    const code = error instanceof GitHubStatsError && error.status === 429
+      ? "RateLimited"
+      : error instanceof GitHubStatsError && error.status === 404
+        ? "NotFound"
+        : "FetchError";
+    redirect(`/auth/error?error=${code}`);
   }
+
+  return (
+    <main className="min-h-screen bg-slate-950">
+      <WrappedView stats={stats} />
+    </main>
+  );
 }

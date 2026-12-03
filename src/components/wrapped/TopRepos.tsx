@@ -1,5 +1,7 @@
 "use client";
 
+import { isSafeGitHubRepoUrl } from "@/lib/validate";
+
 interface Repository {
   name: string;
   owner: string;
@@ -22,7 +24,7 @@ export function TopRepos({ repositories }: TopReposProps) {
         {repositories.map((repo, index) => (
           <a
             key={`${repo.owner}/${repo.name}`}
-            href={repo.url}
+            href={isSafeGitHubRepoUrl(repo.url) ? repo.url : "https://github.com"}
             target="_blank"
             rel="noopener noreferrer"
             className="block p-3 sm:p-4 bg-gray-800/50 rounded-lg sm:rounded-xl hover:bg-gray-800 transition-colors group"
