@@ -47,6 +47,39 @@ a.stamp {
   text-decoration: none;
 }
 
+.wordmark,
+.home-control {
+  text-decoration: none;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+}
+
+.home-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border: 2px solid;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.wordmark:focus-visible,
+.home-control:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px var(--paper);
+}
+
 ::selection {
   background: var(--signal);
   color: var(--paper);

@@ -19,9 +19,18 @@ export function SiteHeader({
       className="sticky top-0 z-50 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3"
       style={{ background, color, borderColor: border }}
     >
-      <Link href="/" className="text-xs tracking-[0.22em] uppercase" style={{ color }}>
-        GITWRAPPED
-      </Link>
+      <div className="flex items-center gap-2">
+        <Link href="/" className="wordmark text-xs tracking-[0.22em] uppercase" style={{ color }}>
+          GITWRAPPED
+        </Link>
+        <Link
+          href="/"
+          className="home-control"
+          style={{ background: color, color: background, borderColor: color }}
+        >
+          Home
+        </Link>
+      </div>
       {children ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] tracking-[0.14em] uppercase">
           {children}
