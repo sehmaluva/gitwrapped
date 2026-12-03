@@ -7,9 +7,11 @@ export function useDeferredRender(delayMs: number = 1000) {
 
   useEffect(() => {
     const schedule = (cb: () => void) => {
-      // Prefer idle callback when available
-      if (typeof (window as any).requestIdleCallback === "function") {
-        (window as any).requestIdleCallback(cb, { timeout: delayMs });
+      const idleWindow = window as Window & {
+        requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      };
+      if (typeof idleWindow.requestIdleCallback === "function") {
+        idleWindow.requestIdleCallback(cb, { timeout: delayMs });
       } else {
         setTimeout(cb, delayMs);
       }

@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import Image from "next/image";
 import { signOut } from "next-auth/react";
-import { ProcessedStats } from "@/lib/github";
+import type { ProcessedStats } from "@/lib/github-types";
+import { safeFileSlug } from "@/lib/validate";
 import { StatsCard } from "./StatsCard";
 import { LanguageChart } from "./LanguageChart";
 import { ContributionCalendar } from "./ContributionCalendar";
@@ -49,7 +50,7 @@ export function WrappedView({ stats }: WrappedViewProps) {
       // Convert data URL to blob
       const response = await fetch(dataUrl);
       const blob = await response.blob();
-      const file = new File([blob], `github-wrapped-${stats.username}-2025.png`, { type: 'image/png' });
+      const file = new File([blob], `github-wrapped-${safeFileSlug(stats.username)}-2025.png`, { type: 'image/png' });
 
       // Try native share with file first (works on most mobile browsers)
       if (typeof navigator !== 'undefined' && navigator.share) {
@@ -95,7 +96,7 @@ export function WrappedView({ stats }: WrappedViewProps) {
 
   const downloadImage = (dataUrl: string) => {
     const link = document.createElement("a");
-    link.download = `github-wrapped-${stats.username}-2025.png`;
+    link.download = `github-wrapped-${safeFileSlug(stats.username)}-2025.png`;
     link.href = dataUrl;
     document.body.appendChild(link);
     link.click();

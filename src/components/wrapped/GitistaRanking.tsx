@@ -1,30 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { safeCountrySlug } from "@/lib/validate";
 
 interface GitistaRankingProps {
   username: string;
   location: string | null;
 }
 
-// Helper to format location for Gitista URL
-function getCountrySlug(location: string | null): { slug: string; name: string } | null {
-  if (!location) return null;
-  
-  // Get the last part of the location (usually the country)
-  const parts = location.split(',');
-  const country = parts[parts.length - 1].trim();
-  
-  // Format for URL: lowercase and hyphenated
-  const slug = country.toLowerCase().replace(/\s+/g, '-');
-  
-  return { slug, name: country };
-}
-
-export function GitistaRanking({ username, location }: GitistaRankingProps) {
+export function GitistaRanking({ location }: GitistaRankingProps) {
   const [isHovered, setIsHovered] = useState(false);
   
-  const countryInfo = getCountrySlug(location);
+  const countryInfo = safeCountrySlug(location);
   
   // If no country is detected, we don't show this card
   if (!countryInfo) return null;

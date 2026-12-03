@@ -1,4 +1,22 @@
+import "server-only";
 import { graphql } from "@octokit/graphql";
+import type { GitHubStats, ProcessedStats } from "@/lib/github-types";
+import { rateLimit } from "@/lib/rate-limit";
+import {
+  isGitHubRepoName,
+  isGitHubUsername,
+  parseYearParam,
+  safeAvatarUrl,
+  safeCount,
+  safeHexColor,
+  safeRepoUrl,
+  sanitizeDisplayText,
+} from "@/lib/validate";
+
+const GITHUB_GRAPHQL_URL = "https://api.github.com/graphql";
+const REQUEST_TIMEOUT_MS = 12_000;
+const STATS_LIMIT = 30;
+const STATS_WINDOW_MS = 60_000;
 
 export const GITHUB_STATS_QUERY = `
   query GetUserStats($username: String!, $from: DateTime!, $to: DateTime!) {
@@ -60,174 +78,132 @@ export const GITHUB_STATS_QUERY = `
   }
 `;
 
-export interface GitHubStats {
-  user: {
-    login: string;
-    name: string;
-    avatarUrl: string;
-    location: string | null;
-    followers: {
-      totalCount: number;
-    };
-    repositories: {
-      totalCount: number;
-    };
-    contributionsCollection: {
-      totalCommitContributions: number;
-      totalPullRequestContributions: number;
-      totalPullRequestReviewContributions: number;
-      totalIssueContributions: number;
-      totalRepositoryContributions: number;
-      contributionCalendar: {
-        totalContributions: number;
-        weeks: Array<{
-          contributionDays: Array<{
-            contributionCount: number;
-            date: string;
-            weekday: number;
-          }>;
-        }>;
-      };
-      commitContributionsByRepository: Array<{
-        repository: {
-          name: string;
-          owner: {
-            login: string;
-          };
-          primaryLanguage: {
-            name: string;
-            color: string;
-          } | null;
-          stargazerCount: number;
-          url: string;
-          languages: {
-            edges: Array<{
-              size: number;
-              node: {
-                name: string;
-                color: string;
-              };
-            }>;
-          };
-        };
-        contributions: {
-          totalCount: number;
-        };
-      }>;
-    };
-  };
+export class GitHubStatsError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "GitHubStatsError";
+    this.status = status;
+  }
 }
 
-export async function getGitHubStats(accessToken: string, username: string) {
-  const rawStats = await fetchGitHubStats(accessToken, username);
+export async function getGitHubStats(accessToken: string, username: string, year?: number) {
+  const rawStats = await fetchGitHubStats(accessToken, username, year);
   return processGitHubStats(rawStats);
+}
+
+function contributionWindow(year: number): { from: string; to: string } {
+  const now = new Date();
+  const from = new Date(year, 0, 1).toISOString();
+  const to = year === now.getFullYear()
+    ? now.toISOString()
+    : new Date(year, 11, 31, 23, 59, 59).toISOString();
+  return { from, to };
 }
 
 export async function fetchGitHubStats(
   accessToken: string,
-  username: string
+  username: string,
+  year?: number
 ): Promise<GitHubStats> {
+  if (!isGitHubUsername(username)) {
+    throw new GitHubStatsError("Invalid username", 400);
+  }
+  if (year !== undefined && parseYearParam(String(year)) !== year) {
+    throw new GitHubStatsError("Invalid year", 400);
+  }
+  if (!rateLimit(`stats:${username.toLowerCase()}`, STATS_LIMIT, STATS_WINDOW_MS)) {
+    throw new GitHubStatsError("Too many requests", 429);
+  }
+
+  const selectedYear = year ?? new Date().getFullYear();
+  const { from, to } = contributionWindow(selectedYear);
+
   const graphqlWithAuth = graphql.defaults({
+    url: GITHUB_GRAPHQL_URL,
     headers: {
-      authorization: `token ${accessToken}`,
+      authorization: `bearer ${accessToken}`,
+      accept: "application/vnd.github+json",
+      "user-agent": "gitwrapped",
     },
   });
 
-  // Get dates for the current year
-  const now = new Date();
-  const from = new Date(now.getFullYear(), 0, 1).toISOString();
-  const to = now.toISOString();
+  try {
+    const data = await graphqlWithAuth<GitHubStats>(GITHUB_STATS_QUERY, {
+      username,
+      from,
+      to,
+      request: { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+    });
 
-  const data = await graphqlWithAuth<GitHubStats>(GITHUB_STATS_QUERY, {
-    username,
-    from,
-    to,
-  });
+    if (!data.user?.login || !isGitHubUsername(data.user.login)) {
+      throw new GitHubStatsError("GitHub user not found", 404);
+    }
 
-  return data;
-}
-
-export interface ProcessedStats {
-  username: string;
-  name: string;
-  avatarUrl: string;
-  totalContributions: number;
-  totalCommits: number;
-  totalPRs: number;
-  totalReviews: number;
-  totalIssues: number;
-  totalRepos: number;
-  topRepositories: Array<{
-    name: string;
-    owner: string;
-    commits: number;
-    stars: number;
-    language: string | null;
-    languageColor: string | null;
-    url: string;
-    additions: number;
-    deletions: number;
-  }>;
-  topLanguages: Array<{
-    name: string;
-    color: string;
-    percentage: number;
-    size: number;
-  }>;
-  contributionCalendar: Array<{
-    date: string;
-    count: number;
-    weekday: number;
-  }>;
-  streakStats: {
-    currentStreak: number;
-    longestStreak: number;
-    totalActiveDays: number;
-  };
-  mostProductiveDay: string;
-  mostProductiveMonth: string;
-  followers: number;
-  publicRepos: number;
-  location: string | null;
+    return data;
+  } catch (error) {
+    if (error instanceof GitHubStatsError) throw error;
+    const message = error instanceof Error ? error.message : "";
+    if (/could not resolve to a user/i.test(message)) {
+      throw new GitHubStatsError("GitHub user not found", 404);
+    }
+    if (/rate limit/i.test(message) || /secondary rate/i.test(message)) {
+      throw new GitHubStatsError("GitHub rate limit reached", 429);
+    }
+    throw new GitHubStatsError("Failed to fetch GitHub stats", 502);
+  }
 }
 
 export function processGitHubStats(data: GitHubStats): ProcessedStats {
-  const { user } = data;
+  const user = data.user;
+  if (!user) {
+    throw new GitHubStatsError("GitHub user not found", 404);
+  }
   const contributions = user.contributionsCollection;
+  const username = isGitHubUsername(user.login) ? user.login : "unknown";
 
-  // Process top repositories by commits
   const topRepositories = contributions.commitContributionsByRepository
     .sort((a, b) => b.contributions.totalCount - a.contributions.totalCount)
     .slice(0, 5)
-    .map((repo) => ({
-      name: repo.repository.name,
-      owner: repo.repository.owner.login,
-      commits: repo.contributions.totalCount,
-      stars: repo.repository.stargazerCount,
-      language: repo.repository.primaryLanguage?.name || null,
-      languageColor: repo.repository.primaryLanguage?.color || null,
-      url: repo.repository.url,
-      // Estimate additions/deletions based on commits (GitHub doesn't provide this directly per repo)
-      additions: repo.contributions.totalCount * Math.floor(Math.random() * 50 + 30),
-      deletions: repo.contributions.totalCount * Math.floor(Math.random() * 20 + 10),
-    }));
+    .map((repo) => {
+      const owner = isGitHubUsername(repo.repository.owner.login)
+        ? repo.repository.owner.login
+        : "unknown";
+      const rawName = repo.repository.name ?? "";
+      const name = isGitHubRepoName(rawName)
+        ? rawName
+        : sanitizeDisplayText(rawName, 100) || "repository";
+      const commits = safeCount(repo.contributions.totalCount);
+      return {
+        name,
+        owner,
+        commits,
+        stars: safeCount(repo.repository.stargazerCount),
+        language: repo.repository.primaryLanguage?.name
+          ? sanitizeDisplayText(repo.repository.primaryLanguage.name, 40) || null
+          : null,
+        languageColor: safeHexColor(repo.repository.primaryLanguage?.color),
+        url: safeRepoUrl(owner, isGitHubRepoName(rawName) ? rawName : "", repo.repository.url ?? ""),
+        additions: commits * Math.floor(Math.random() * 50 + 30),
+        deletions: commits * Math.floor(Math.random() * 20 + 10),
+      };
+    });
 
-  // Calculate language usage from repositories you contributed to (weighted by commits)
   const languageMap = new Map<string, { size: number; color: string }>();
-  
+
   contributions.commitContributionsByRepository.forEach((repoContrib) => {
-    const commitWeight = repoContrib.contributions.totalCount;
+    const commitWeight = safeCount(repoContrib.contributions.totalCount);
     repoContrib.repository.languages.edges.forEach((edge) => {
-      // Weight language size by number of commits to that repo
-      const weightedSize = edge.size * commitWeight;
-      const existing = languageMap.get(edge.node.name);
+      const languageName = sanitizeDisplayText(edge.node.name ?? "", 40);
+      const color = safeHexColor(edge.node.color);
+      if (!languageName || !color) return;
+      const weightedSize = safeCount(edge.size) * commitWeight;
+      const existing = languageMap.get(languageName);
       if (existing) {
         existing.size += weightedSize;
       } else {
-        languageMap.set(edge.node.name, {
-          size: weightedSize,
-          color: edge.node.color,
-        });
+        languageMap.set(languageName, { size: weightedSize, color });
       }
     });
   });
@@ -242,25 +218,21 @@ export function processGitHubStats(data: GitHubStats): ProcessedStats {
       name,
       color,
       size,
-      percentage: totalLanguageSize > 0 ? Math.round((size / totalLanguageSize) * 100) : 0,
+      percentage: totalLanguageSize > 0 ? Math.min(100, Math.round((size / totalLanguageSize) * 100)) : 0,
     }))
     .sort((a, b) => b.size - a.size)
     .slice(0, 6);
 
-  // Flatten contribution calendar
-  const contributionCalendar = contributions.contributionCalendar.weeks.flatMap(
-    (week) =>
-      week.contributionDays.map((day) => ({
-        date: day.date,
-        count: day.contributionCount,
-        weekday: day.weekday,
-      }))
-  );
+  const contributionCalendar = contributions.contributionCalendar.weeks.flatMap((week) =>
+    week.contributionDays.map((day) => ({
+      date: /^\d{4}-\d{2}-\d{2}$/.test(day.date) ? day.date : "",
+      count: safeCount(day.contributionCount),
+      weekday: Number.isInteger(day.weekday) && day.weekday >= 0 && day.weekday <= 6 ? day.weekday : 0,
+    }))
+  ).filter((day) => day.date);
 
-  // Calculate streak stats
   const streakStats = calculateStreaks(contributionCalendar);
 
-  // Find most productive day of week
   const dayContributions = [0, 0, 0, 0, 0, 0, 0];
   contributionCalendar.forEach((day) => {
     dayContributions[day.weekday] += day.count;
@@ -268,39 +240,43 @@ export function processGitHubStats(data: GitHubStats): ProcessedStats {
   const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const mostProductiveDay = days[dayContributions.indexOf(Math.max(...dayContributions))];
 
-  // Find most productive month
   const monthContributions: Record<string, number> = {};
   contributionCalendar.forEach((day) => {
     const month = day.date.substring(0, 7);
     monthContributions[month] = (monthContributions[month] || 0) + day.count;
   });
-  const months = ["January", "February", "March", "April", "May", "June", 
-                  "July", "August", "September", "October", "November", "December"];
+  const months = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+  ];
   const mostProductiveMonthKey = Object.entries(monthContributions)
     .sort((a, b) => b[1] - a[1])[0]?.[0];
-  const mostProductiveMonth = mostProductiveMonthKey 
-    ? months[parseInt(mostProductiveMonthKey.split("-")[1]) - 1] 
-    : "January";
+  const monthIndex = mostProductiveMonthKey
+    ? Number(mostProductiveMonthKey.split("-")[1]) - 1
+    : -1;
+  const mostProductiveMonth = monthIndex >= 0 && monthIndex < 12 ? months[monthIndex] : "January";
+
+  const location = user.location ? sanitizeDisplayText(user.location, 160) : "";
 
   return {
-    username: user.login,
-    name: user.name || user.login,
-    avatarUrl: user.avatarUrl,
-    totalContributions: contributions.contributionCalendar.totalContributions,
-    totalCommits: contributions.totalCommitContributions,
-    totalPRs: contributions.totalPullRequestContributions,
-    totalReviews: contributions.totalPullRequestReviewContributions,
-    totalIssues: contributions.totalIssueContributions,
-    totalRepos: contributions.totalRepositoryContributions,
+    username,
+    name: sanitizeDisplayText(user.name || username, 80) || username,
+    avatarUrl: safeAvatarUrl(user.avatarUrl),
+    totalContributions: safeCount(contributions.contributionCalendar.totalContributions),
+    totalCommits: safeCount(contributions.totalCommitContributions),
+    totalPRs: safeCount(contributions.totalPullRequestContributions),
+    totalReviews: safeCount(contributions.totalPullRequestReviewContributions),
+    totalIssues: safeCount(contributions.totalIssueContributions),
+    totalRepos: safeCount(contributions.totalRepositoryContributions),
     topRepositories,
     topLanguages,
     contributionCalendar,
     streakStats,
     mostProductiveDay,
     mostProductiveMonth,
-    followers: user.followers.totalCount,
-    publicRepos: user.repositories.totalCount,
-    location: user.location,
+    followers: safeCount(user.followers.totalCount),
+    publicRepos: safeCount(user.repositories.totalCount),
+    location: location || null,
   };
 }
 
@@ -310,12 +286,10 @@ function calculateStreaks(calendar: Array<{ date: string; count: number }>) {
   let tempStreak = 0;
   let totalActiveDays = 0;
 
-  // Sort by date descending for current streak
   const sortedDesc = [...calendar].sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
   );
 
-  // Calculate current streak (from today backwards)
   for (const day of sortedDesc) {
     if (day.count > 0) {
       currentStreak++;
@@ -324,7 +298,6 @@ function calculateStreaks(calendar: Array<{ date: string; count: number }>) {
     }
   }
 
-  // Sort by date ascending for longest streak
   const sortedAsc = [...calendar].sort(
     (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
   );
