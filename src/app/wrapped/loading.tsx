@@ -1,5 +1,8 @@
-import { LoadingState } from "@/components/wrapped/LoadingState";
-
 export default function Loading() {
-  return <LoadingState />;
+  return (
+    <main className="min-h-screen px-6 py-16">
+      <p className="text-xs tracking-[0.2em] uppercase text-[var(--signal)]">Pulling the public record</p>
+      <h1 className="display mt-4 text-6xl">One moment.</h1>
+    </main>
+  );
 }

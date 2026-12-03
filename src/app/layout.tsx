@@ -1,37 +1,51 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Fraunces, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { SessionProvider } from "@/components/providers/SessionProvider";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Analytics } from "@vercel/analytics/next"
+import { Analytics } from "@vercel/analytics/next";
 
-const inter = Inter({ 
-  subsets: ["latin"], 
-  display: 'swap',
-  variable: '--font-inter',
+const display = Fraunces({
+  subsets: ["latin"],
+  weight: ["500", "700"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const mono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-mono",
+  display: "swap",
 });
 
 export const dynamic = "force-dynamic";
 
+const origin = (() => {
+  try {
+    return process.env.NEXTAUTH_URL ? new URL(process.env.NEXTAUTH_URL) : undefined;
+  } catch {
+    return undefined;
+  }
+})();
+
 export const metadata: Metadata = {
-  title: "GitHub Wrapped 2025 - Your Year in Code",
-  description:
-    "Discover your coding journey this year. See your commits, pull requests, favorite languages, and more in a beautiful, shareable format.",
+  metadataBase: origin,
+  title: "GitWrapped",
+  description: "A public record of a GitHub year. Printed, not gradiented.",
   icons: {
-    icon: [
-      { url: "/logo.svg", type: "image/svg+xml" },
-    ],
+    icon: [{ url: "/logo.svg", type: "image/svg+xml" }],
     apple: "/logo.svg",
   },
   openGraph: {
-    title: "GitHub Wrapped 2025",
-    description: "Your Year in Code - See your GitHub stats in a beautiful format",
+    title: "GitWrapped",
+    description: "A public record of a GitHub year.",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "GitHub Wrapped 2025",
-    description: "Your Year in Code - See your GitHub stats in a beautiful format",
+    title: "GitWrapped",
+    description: "A public record of a GitHub year.",
   },
 };
 
@@ -42,7 +56,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={inter.className}>
+      <body className={`${display.variable} ${mono.variable}`}>
         <SessionProvider>{children}</SessionProvider>
         <Analytics />
         <SpeedInsights />

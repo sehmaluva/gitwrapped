@@ -16,8 +16,8 @@ function contentSecurityPolicy(nonce: string, isDev: boolean): string {
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' blob: data: https://avatars.githubusercontent.com",
     "font-src 'self' data:",
-    "connect-src 'self' https://va.vercel-scripts.com https://vitals.vercel-insights.com https://assets.mixkit.co data: blob:",
-    "media-src 'self' blob: https://assets.mixkit.co",
+    "connect-src 'self' https://va.vercel-scripts.com https://vitals.vercel-insights.com data: blob:",
+    "media-src 'self' blob:",
     "worker-src 'self' blob:",
     "frame-src 'none'",
     "frame-ancestors 'none'",
@@ -72,7 +72,9 @@ export function proxy(request: NextRequest) {
   }
 
   const pathname = request.nextUrl.pathname;
-  if (pathname.startsWith("/api") || pathname === "/wrapped") {
+  if (pathname.startsWith("/api/badge") || pathname.startsWith("/u/")) {
+    response.headers.set("Cache-Control", "public, max-age=300, s-maxage=600");
+  } else if (pathname.startsWith("/api") || pathname === "/wrapped") {
     response.headers.set("Cache-Control", "private, no-store");
   }
 
