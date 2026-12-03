@@ -1,25 +1,37 @@
 # GitWrapped
 
-Your GitHub year, on one page. Sign in, and GitWrapped reads your public contribution history and lays out the commits, pull requests, reviews, languages, streaks, and repositories that made up the year. You can scroll the recap or step through it as a story and share a snapshot.
+Your GitHub year, printed like a poster. The default issue is the current calendar year. Sign in for your own, or open a public page for anyone.
 
-It only asks GitHub for the `read:user` scope. That is enough for your public profile and for the public contribution data behind the page. It does not ask for repository access.
+It only asks GitHub for the `read:user` scope. Public pages use a separate server token and never the visitor's session.
 
 ## Features
 
-- GitHub sign-in, limited to your public profile
-- Totals for contributions, commits, pull requests, reviews, and issues
-- Languages you actually wrote, weighted by the repos you committed to
-- The repositories you spent the most time in
-- Contribution calendar, streaks, and your busiest day and month
-- A story you can click through
-- Share or download a picture of the recap
-- Links to Gitista and committers.top when your profile location maps to a country
+- Year picker. The current year is the default, and you can step back.
+- A year-over-year slide that compares the same dates when this year is still open, and full years when it is not.
+- Commits, pull requests, reviews, issues, and a clearly labeled snapshot of stars on your public repos. Stars are not "stars earned this year." GitHub does not hand that over cleanly.
+- A habit nickname only when the timed commits actually support it.
+- Languages as a shelf, with the real rounded shares.
+- Longest streak, loudest date, a coding clock from commit timestamps, and the messiest sampled commit message if one earns it.
+- Square (1080×1080) and story (1080×1920) cards, plus X, LinkedIn, and WhatsApp links with a caption.
+- Public URL `/u/<username>/<year>`, an Open Graph image, and an SVG badge.
 
 ## Preview
 
-A screenshot of the wrapped page belongs here. Save a capture as `docs/preview.png` and drop it in below this note.
+The issue is paper, ink, and one red. Fraunces for the big type, IBM Plex Mono for the numbers.
 
-`![GitWrapped preview](docs/preview.png)`
+![Landing](docs/screenshots/01-landing.png)
+
+![Habit slide](docs/screenshots/06-habit.png)
+
+![Share card](docs/screenshots/full-summary-square.png)
+
+## Badge
+
+```md
+[![GitWrapped](https://your-domain/api/badge/sehmaluva?year=2026)](https://your-domain/u/sehmaluva/2026)
+```
+
+Swap the domain and the year. The badge is an SVG of public totals.
 
 ## Tech stack
 
@@ -27,7 +39,7 @@ A screenshot of the wrapped page belongs here. Save a capture as `docs/preview.p
 - [next-auth](https://next-auth.js.org/) v4, GitHub provider
 - GitHub's GraphQL API via [`@octokit/graphql`](https://github.com/octokit/graphql.js)
 - Tailwind CSS 4
-- Recharts, Framer Motion, and modern-screenshot
+- Framer Motion and modern-screenshot
 
 ## Local setup
 
@@ -56,18 +68,19 @@ Fill in `.env.local`. The variable names and comments live in [`.env.example`](.
    ```
 
 7. Set `NEXTAUTH_URL` to the same origin, with no trailing slash. Use `http://localhost:3000` locally and `https://…` in production.
+8. Public pages (`/u/...`, the badge, the link preview) need `GITHUB_READ_TOKEN`: a GitHub token that can read public data. A fine-grained token with public repository read access is enough. It stays on the server. Do not prefix it with `NEXT_PUBLIC_`.
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), sign in, and you land on `/wrapped`.
+Open [http://localhost:3000](http://localhost:3000). Sign in and you land on `/wrapped`. Or skip sign-in and open `/u/sehmaluva/2026`.
 
 On the GitHub OAuth app, turn on expiring user tokens if you see that option. Sessions here last 15 minutes. An expiring GitHub token means a stolen token dies on its own.
 
 ## Deployment
 
-Set the same four variables from `.env.example` on the host. `NEXTAUTH_URL` is the public `https` origin. Add `https://your-domain/api/auth/callback/github` as a callback URL on the OAuth app. Leave `NEXTAUTH_DEBUG` unset.
+Set the variables from `.env.example` on the host, including `GITHUB_READ_TOKEN` if public pages should work. `NEXTAUTH_URL` is the public `https` origin. Add `https://your-domain/api/auth/callback/github` as a callback URL on the OAuth app. Leave `NEXTAUTH_DEBUG` unset.
 
 Vercel doesn't need extra config. Anywhere else, `npm run build` and `npm start` are enough, as long as the process can reach `https://api.github.com`.
 

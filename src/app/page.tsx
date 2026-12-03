@@ -1,97 +1,116 @@
 "use client";
 
-import { useSession } from "next-auth/react";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { LoginButton } from "@/components/auth/LoginButton";
+import { FormEvent, Suspense, useEffect, useState } from "react";
+import { signIn, useSession } from "next-auth/react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Grain } from "@/components/zine/Grain";
+import { isGitHubUsername, parseYearParam } from "@/lib/validate";
 
-export default function Home() {
+function Landing() {
   const { data: session, status } = useSession();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const current = new Date().getUTCFullYear();
+  const requested = parseYearParam(searchParams.get("year") ?? "");
+  const year = requested ?? current;
+  const years = [current - 2, current - 1, current];
+  const [username, setUsername] = useState("");
+  const [lookupError, setLookupError] = useState("");
 
   useEffect(() => {
-    if (session) {
-      router.push("/wrapped");
+    if (session?.username) {
+      router.replace(`/wrapped?year=${year}`);
     }
-  }, [session, router]);
+  }, [session, router, year]);
+
+  function chooseYear(next: number) {
+    router.replace(`/?year=${next}`);
+  }
+
+  function lookup(event: FormEvent) {
+    event.preventDefault();
+    const value = username.trim();
+    if (!isGitHubUsername(value)) {
+      setLookupError("That is not a GitHub username.");
+      return;
+    }
+    router.push(`/u/${value}/${year}`);
+  }
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-gray-950 via-gray-900 to-gray-950 flex flex-col items-center justify-center p-4 sm:p-6">
-      {/* Background Effects */}
-      <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute top-1/4 left-1/4 w-48 sm:w-72 md:w-96 h-48 sm:h-72 md:h-96 bg-sky-500/20 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 right-1/4 w-48 sm:w-72 md:w-96 h-48 sm:h-72 md:h-96 bg-emerald-500/20 rounded-full blur-3xl" />
-      </div>
+    <main className="relative min-h-screen overflow-hidden">
+      <Grain />
+      <div className="relative z-10 mx-auto flex min-h-screen max-w-5xl flex-col justify-between px-5 py-8 sm:px-10">
+        <header className="flex items-center justify-between text-[11px] tracking-[0.2em] uppercase">
+          <span>Vol. {year}</span>
+          <span>Public GitHub record</span>
+        </header>
 
-      <div className="relative z-10 text-center max-w-3xl mx-auto px-2">
-        {/* Logo / Title */}
-        <div className="mb-6 sm:mb-8">
-          <h1 className="text-4xl sm:text-5xl md:text-7xl font-bold bg-gradient-to-r from-sky-400 via-teal-400 to-emerald-400 bg-clip-text text-transparent mb-2 sm:mb-4">
-            GitHub Wrapped
+        <div className="py-10">
+          <p className="text-xs tracking-[0.22em] uppercase text-[var(--signal)]">Not a playlist</p>
+          <h1 className="display mt-4 text-[18vw] leading-[0.78] sm:text-[8.5rem]">
+            Git<br />Wrapped
           </h1>
-          <p className="text-lg sm:text-xl md:text-2xl text-gray-400">
-            Your Year in Code • 2025
+          <p className="mt-8 max-w-md text-base leading-relaxed">
+            {year} as a stack of posters. Commits, pull requests, reviews, issues, and the hours they actually happened.
+            No fake percentile. No glass.
           </p>
-        </div>
 
-        {/* Description */}
-        <div className="mb-8 sm:mb-12 space-y-3 sm:space-y-4">
-          <p className="text-base sm:text-lg text-gray-300 px-2">
-            Discover your coding journey this year. See your commits, pull requests,
-            favorite languages, and more in a beautiful, shareable format.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 sm:gap-4 text-xs sm:text-sm text-gray-400">
-            <span className="flex items-center gap-1.5 sm:gap-2">
-              <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-emerald-400 rounded-full" />
-              Total Contributions
-            </span>
-            <span className="flex items-center gap-1.5 sm:gap-2">
-              <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-sky-400 rounded-full" />
-              Top Languages
-            </span>
-            <span className="flex items-center gap-1.5 sm:gap-2">
-              <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-teal-400 rounded-full" />
-              Active Repos
-            </span>
-            <span className="flex items-center gap-1.5 sm:gap-2">
-              <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-cyan-400 rounded-full" />
-              Streak Stats
-            </span>
+          <div className="mt-8 flex flex-wrap gap-4 text-sm">
+            {years.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => chooseYear(item)}
+                className={item === year ? "text-[var(--signal)]" : ""}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-8">
+            {status === "loading" ? (
+              <p className="text-sm">Checking the session.</p>
+            ) : (
+              <button
+                type="button"
+                className="stamp"
+                onClick={() => signIn("github", { callbackUrl: `/wrapped?year=${year}` })}
+              >
+                Sign in with GitHub
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Login Button */}
-        <div className="mb-6 sm:mb-8">
-          {status === "loading" ? (
-            <div className="h-10 sm:h-12 w-40 sm:w-48 bg-gray-700 rounded-lg animate-pulse mx-auto" />
-          ) : (
-            <LoginButton />
-          )}
-        </div>
-
-        {/* Preview Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 max-w-2xl mx-auto">
-          {[
-            { label: "Commits", icon: "📝", color: "from-emerald-500 to-green-600" },
-            { label: "PRs", icon: "🔀", color: "from-sky-500 to-cyan-600" },
-            { label: "Reviews", icon: "👀", color: "from-teal-500 to-emerald-600" },
-            { label: "Streak", icon: "🔥", color: "from-cyan-500 to-sky-600" },
-          ].map((item) => (
-            <div
-              key={item.label}
-              className={`p-3 sm:p-4 rounded-lg sm:rounded-xl bg-gradient-to-br ${item.color} opacity-80 hover:opacity-100 transition-opacity`}
-            >
-              <div className="text-2xl sm:text-3xl mb-1 sm:mb-2">{item.icon}</div>
-              <div className="text-white font-semibold text-sm sm:text-base">{item.label}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* Footer */}
-        <p className="mt-8 sm:mt-12 text-gray-500 text-xs sm:text-sm px-4">
-          Your data stays private. We only read public contribution data.
-        </p>
+        <form onSubmit={lookup} className="relative z-10 border-t-4 border-[var(--ink)] pt-5">
+          <label htmlFor="username" className="text-xs tracking-[0.16em] uppercase">
+            Or open someone&apos;s public year
+          </label>
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+            <input
+              id="username"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              placeholder="sehmaluva"
+              autoCapitalize="none"
+              autoCorrect="off"
+              className="border-2 border-[var(--ink)] bg-transparent px-3 py-3 outline-none"
+            />
+            <button type="submit" className="stamp">Open {year}</button>
+          </div>
+          {lookupError && <p className="mt-3 text-sm text-[var(--signal)]">{lookupError}</p>}
+        </form>
       </div>
     </main>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense fallback={<main className="min-h-screen px-6 py-10">Opening the issue.</main>}>
+      <Landing />
+    </Suspense>
   );
 }

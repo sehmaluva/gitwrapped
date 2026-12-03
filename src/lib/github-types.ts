@@ -1,3 +1,5 @@
+import type { Archetype, ChaoticCommit, Heatmap, TimedCommit } from "@/lib/insights";
+
 export interface GitHubStats {
   user: {
     login: string;
@@ -9,6 +11,10 @@ export interface GitHubStats {
     };
     repositories: {
       totalCount: number;
+    };
+    owned: {
+      totalCount: number;
+      nodes: Array<{ stargazerCount: number } | null>;
     };
     contributionsCollection: {
       totalCommitContributions: number;
@@ -37,6 +43,7 @@ export interface GitHubStats {
             color: string;
           } | null;
           stargazerCount: number;
+          isPrivate: boolean;
           url: string;
           languages: {
             edges: Array<{
@@ -74,8 +81,6 @@ export interface ProcessedStats {
     language: string | null;
     languageColor: string | null;
     url: string;
-    additions: number;
-    deletions: number;
   }>;
   topLanguages: Array<{
     name: string;
@@ -98,4 +103,22 @@ export interface ProcessedStats {
   followers: number;
   publicRepos: number;
   location: string | null;
+  year: number;
+  publicRepoStars: number;
+  starredRepoSample: number;
+  ownedPublicRepos: number;
+  timedCommits: TimedCommit[];
+  commitSampleNote: string;
+  indexedCommitTotal: number;
+  archetype: Archetype | null;
+  chaoticCommit: ChaoticCommit | null;
+  heatmap: Heatmap;
+  busiest: { date: string; count: number } | null;
+}
+
+export interface YearBundle {
+  current: ProcessedStats;
+  previous: ProcessedStats | null;
+  partial: boolean;
+  throughLabel: string;
 }
