@@ -1,12 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { ProcessedStats } from "@/lib/github-types";
 import { countDelta, formatDay, languageGenre } from "@/lib/insights";
 import { Grain } from "./Grain";
 import { ShareBoard } from "./ShareBoard";
+import { SiteHeader } from "./SiteHeader";
 import { THEMES, type Theme } from "./theme";
+
+const SLIDE_TITLES = [
+  "Cover",
+  "Count",
+  "Years",
+  "Languages",
+  "Habit",
+  "Clock",
+  "Streak",
+  "Message",
+  "Repos",
+  "Cards",
+] as const;
 
 const DAYS = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -89,6 +105,7 @@ export function ZineExperience({
   throughLabel,
   pageUrl,
   yearBase,
+  publicPath,
 }: {
   stats: ProcessedStats;
   previous: ProcessedStats | null;
@@ -96,14 +113,45 @@ export function ZineExperience({
   throughLabel: string;
   pageUrl: string;
   yearBase: string;
+  publicPath: string;
 }) {
-  const [index, setIndex] = useState(0);
-  const [mode, setMode] = useState<"story" | "cards">("story");
-  const [sound, setSound] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const reduce = useReducedMotion();
   const startX = useRef<number | null>(null);
   const currentYear = new Date().getUTCFullYear();
   const years = [stats.year - 1, stats.year, stats.year + 1].filter((year) => year >= 2008 && year <= currentYear);
+  const requestedSlide = Number(searchParams.get("slide") ?? "1");
+  const index = Number.isInteger(requestedSlide)
+    ? Math.min(Math.max(requestedSlide, 1), SLIDE_TITLES.length) - 1
+    : 0;
+  const mode = searchParams.get("view") === "cards" ? "cards" : "story";
+  const sound = searchParams.get("sound") === "on";
+
+  const navigate = useCallback((nextIndex: number, view: "story" | "cards") => {
+    const clamped = Math.max(0, Math.min(SLIDE_TITLES.length - 1, nextIndex));
+    const params = new URLSearchParams(searchParams.toString());
+    if (clamped === 0) params.delete("slide");
+    else params.set("slide", String(clamped + 1));
+    if (view === "cards") params.set("view", "cards");
+    else params.delete("view");
+    const query = params.toString();
+    const href = query ? `${pathname}?${query}` : pathname;
+    const currentQuery = searchParams.toString();
+    const current = currentQuery ? `${pathname}?${currentQuery}` : pathname;
+    if (href === current) return;
+    if (view === "story" && mode === "story" && clamped !== index && sound) playTick();
+    router.push(href, { scroll: false });
+  }, [index, mode, pathname, router, searchParams, sound]);
+
+  function toggleSound() {
+    const params = new URLSearchParams(searchParams.toString());
+    if (sound) params.delete("sound");
+    else params.set("sound", "on");
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }
 
   const slides = useMemo(() => {
     const built: Array<(theme: Theme, slideIndex: number, total: number) => ReactNode> = [];
@@ -273,68 +321,80 @@ export function ZineExperience({
         <p className="text-xs tracking-[0.22em] uppercase" style={{ color: theme.accent }}>Take it with you</p>
         <h2 className="display text-6xl sm:text-8xl leading-[0.85] mt-3">Post the card, not a screenshot of a dashboard.</h2>
         <p className="mt-6 max-w-md">Square and story sizes. The link previews from the public page.</p>
+        <div className="relative z-20 mt-8 flex flex-wrap gap-3">
+          <button type="button" className="stamp" onClick={() => navigate(slideIndex, "cards")}>Open the cards</button>
+          <Link href={publicPath} className="stamp">Public page</Link>
+        </div>
       </Frame>
     ));
 
     return built;
-  }, [partial, previous, stats, throughLabel]);
-
-  function go(next: number) {
-    const clamped = Math.max(0, Math.min(slides.length - 1, next));
-    if (clamped === index) return;
-    setIndex(clamped);
-    if (sound) playTick();
-  }
+  }, [navigate, partial, previous, publicPath, stats, throughLabel]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (mode === "cards") navigate(index, "story");
+        else router.push("/");
+        return;
+      }
       if (mode !== "story") return;
-      if (event.key === "ArrowRight") go(index + 1);
-      if (event.key === "ArrowLeft") go(index - 1);
+      if (event.key === "ArrowRight") navigate(index + 1, "story");
+      if (event.key === "ArrowLeft") navigate(index - 1, "story");
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [index, mode, sound, slides.length]);
+  }, [index, mode, navigate, router]);
+
+  const theme = THEMES[index % THEMES.length];
+  const bar = (
+    <SiteHeader background={mode === "cards" ? "var(--paper)" : theme.bg} color={mode === "cards" ? "var(--ink)" : theme.fg} border={mode === "cards" ? "var(--ink)" : theme.mute}>
+      {years.map((year) => (
+        <Link key={year} href={`${yearBase}${year}`} style={{ color: year === stats.year ? "var(--signal)" : "inherit" }}>
+          {year}
+        </Link>
+      ))}
+      <button type="button" onClick={toggleSound}>{sound ? "Sound on" : "Sound off"}</button>
+      {mode === "cards" ? (
+        <button type="button" onClick={() => navigate(index, "story")}>Issue</button>
+      ) : (
+        <button type="button" onClick={() => navigate(index, "cards")}>Cards</button>
+      )}
+      <Link href={publicPath}>Public page</Link>
+      <button type="button" onClick={() => router.push("/")}>Close</button>
+    </SiteHeader>
+  );
 
   if (mode === "cards") {
     return (
-      <div>
-        <div className="px-4 pt-4 sm:px-8">
-          <button type="button" className="stamp" onClick={() => setMode("story")}>Back to the issue</button>
-        </div>
+      <div className="min-h-screen bg-[var(--paper)]">
+        {bar}
         <ShareBoard stats={stats} pageUrl={pageUrl} />
       </div>
     );
   }
 
-  const theme = THEMES[index % THEMES.length];
-
   return (
     <div
-      className="h-dvh w-full flex flex-col"
+      className="flex h-dvh w-full flex-col"
       onTouchStart={(event) => {
         startX.current = event.changedTouches[0]?.clientX ?? null;
       }}
       onTouchEnd={(event) => {
         if (startX.current == null) return;
         const delta = (event.changedTouches[0]?.clientX ?? startX.current) - startX.current;
-        if (delta < -40) go(index + 1);
-        if (delta > 40) go(index - 1);
+        if (delta < -48) navigate(index + 1, "story");
+        if (delta > 48) navigate(index - 1, "story");
         startX.current = null;
       }}
     >
-      <div className="flex items-center justify-between gap-3 px-4 py-3 text-xs tracking-[0.14em] uppercase border-b" style={{ background: theme.bg, color: theme.fg, borderColor: theme.mute }}>
-        <div className="flex gap-3">
-          {years.map((year) => (
-            <a key={year} href={`${yearBase}${year}`} style={{ color: year === stats.year ? theme.accent : theme.fg }}>{year}</a>
-          ))}
-        </div>
-        <div className="flex gap-4">
-          <button type="button" onClick={() => setSound((value) => !value)}>{sound ? "Sound on" : "Sound off"}</button>
-          <button type="button" onClick={() => setMode("cards")}>Cards</button>
-        </div>
-      </div>
-      <div className="relative flex-1 min-h-0">
+      {bar}
+      <div className="relative min-h-0 flex-1">
         <AnimatePresence mode="wait">
           <motion.div
             key={index}
@@ -347,13 +407,31 @@ export function ZineExperience({
             {slides[index](theme, index, slides.length)}
           </motion.div>
         </AnimatePresence>
-        <button type="button" aria-label="Previous" className="absolute inset-y-0 left-0 w-1/4 z-30" onClick={() => go(index - 1)} />
-        <button type="button" aria-label="Next" className="absolute inset-y-0 right-0 w-1/4 z-30" onClick={() => go(index + 1)} />
       </div>
-      <div className="flex justify-between px-4 py-3 text-xs tracking-[0.16em] uppercase border-t" style={{ background: theme.bg, color: theme.fg, borderColor: theme.mute }}>
-        <button type="button" onClick={() => go(index - 1)}>Back</button>
-        <span>Tap either edge</span>
-        <button type="button" onClick={() => go(index + 1)}>Next</button>
+      <div className="z-40 border-t" style={{ background: theme.bg, color: theme.fg, borderColor: theme.mute }}>
+        <div className="flex gap-1 px-3 pt-2" role="tablist" aria-label="Slides">
+          {SLIDE_TITLES.map((title, slideIndex) => (
+            <button
+              key={title}
+              type="button"
+              role="tab"
+              aria-selected={slideIndex === index}
+              aria-label={`${slideIndex + 1}. ${title}`}
+              title={title}
+              onClick={() => navigate(slideIndex, "story")}
+              className="h-3 min-w-0 flex-1"
+              style={{
+                background: slideIndex === index ? theme.accent : "transparent",
+                outline: `1px solid ${theme.fg}`,
+              }}
+            />
+          ))}
+        </div>
+        <div className="flex items-center justify-between px-4 py-2 text-[11px] tracking-[0.14em] uppercase">
+          <button type="button" onClick={() => navigate(index - 1, "story")}>Back</button>
+          <span>{String(index + 1).padStart(2, "0")} {SLIDE_TITLES[index]}</span>
+          <button type="button" onClick={() => navigate(index + 1, "story")}>Next</button>
+        </div>
       </div>
     </div>
   );
